@@ -1,0 +1,81 @@
+### Get all users (confirms alice=1, bob=2 were seeded)
+GET http://localhost:8080/api/users
+
+### Get bob's preferences (should show smsEnabled: false)
+GET http://localhost:8080/api/users/2/preferences
+
+### Send to alice - all opted in, all 4 should come back SENT
+POST http://localhost:8080/api/notifications
+Content-Type: application/json
+
+{
+  "userId": 1,
+  "title": "Welcome",
+  "body": "Thanks for signing up!",
+  "channels": ["EMAIL", "SMS", "PUSH", "IN_APP"]
+}
+
+### Send to bob requesting SMS - SMS should come back SKIPPED, others SENT
+POST http://localhost:8080/api/notifications
+Content-Type: application/json
+
+{
+  "userId": 2,
+  "title": "Order Shipped",
+  "body": "Your order #4521 has shipped.",
+  "channels": ["EMAIL", "SMS", "PUSH"]
+}
+
+### Check bob's audit history - should show SENT, SKIPPED, SENT rows
+GET http://localhost:8080/api/notifications/history/2
+
+### Validation test - missing required fields, should return 400 with messages
+POST http://localhost:8080/api/notifications
+Content-Type: application/json
+
+{
+  "userId": 1
+}
+
+### Unknown user - should return 404
+POST http://localhost:8080/api/notifications
+Content-Type: application/json
+
+{
+  "userId": 999,
+  "title": "Test",
+  "body": "Test",
+  "channels": ["EMAIL"]
+}
+
+### Update bob's preferences - re-enable SMS
+PUT http://localhost:8080/api/users/2/preferences
+Content-Type: application/json
+
+{
+  "emailEnabled": true,
+  "smsEnabled": true,
+  "pushEnabled": true,
+  "inAppEnabled": true
+}
+
+### Re-send SMS to bob - should now come back SENT since we re-enabled it
+POST http://localhost:8080/api/notifications
+Content-Type: application/json
+
+{
+  "userId": 2,
+  "title": "Reminder",
+  "body": "Your appointment is tomorrow.",
+  "channels": ["SMS"]
+}
+
+### Create a brand new user
+POST http://localhost:8080/api/users
+Content-Type: application/json
+
+{
+  "username": "carol",
+  "email": "carol@example.com",
+  "phoneNumber": "+15559998888"
+}

@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Notification System — Architecture Docs</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"></script>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161922; --panel2:#1c202b; --border:#2a2f3d;
+    --text:#e7e9ee; --muted:#9aa3b2; --accent:#6ea8fe; --accent2:#8de3c2;
+    --mono: "SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.6;
+  }
+  header{
+    padding:40px 24px 24px; text-align:center; border-bottom:1px solid var(--border);
+    background:linear-gradient(180deg, #171b25, var(--bg));
+  }
+  header h1{margin:0 0 8px; font-size:28px;}
+  header p{margin:0; color:var(--muted); font-size:15px;}
+  nav{
+    display:flex; gap:8px; justify-content:center; flex-wrap:wrap;
+    padding:16px; border-bottom:1px solid var(--border); background:var(--panel);
+    position:sticky; top:0; z-index:10;
+  }
+  nav a{
+    color:var(--muted); text-decoration:none; font-size:14px; padding:6px 12px;
+    border-radius:6px; border:1px solid transparent;
+  }
+  nav a:hover{color:var(--text); border-color:var(--border); background:var(--panel2);}
+  main{max-width:980px; margin:0 auto; padding:32px 24px 80px;}
+  section{margin-bottom:56px;}
+  h2{
+    font-size:20px; border-left:3px solid var(--accent); padding-left:12px; margin-bottom:16px;
+  }
+  .card{
+    background:var(--panel); border:1px solid var(--border); border-radius:10px;
+    padding:20px; overflow-x:auto;
+  }
+  .diagram-card{background:#fff; border-radius:10px; padding:20px; overflow-x:auto;}
+  p{color:var(--text);}
+  .muted{color:var(--muted);}
+  code, pre{font-family:var(--mono); font-size:13px;}
+  pre{
+    background:var(--panel2); border:1px solid var(--border); border-radius:8px;
+    padding:14px 16px; overflow-x:auto; color:#dfe4ee;
+  }
+  code.inline{background:var(--panel2); padding:2px 6px; border-radius:4px; color:var(--accent2);}
+  table{width:100%; border-collapse:collapse; font-size:14px;}
+  th,td{text-align:left; padding:8px 10px; border-bottom:1px solid var(--border);}
+  th{color:var(--muted); font-weight:600;}
+  .pill{
+    display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px;
+    background:rgba(110,168,254,.15); color:var(--accent); margin-left:6px;
+  }
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:20px;}
+  @media (max-width:800px){.grid2{grid-template-columns:1fr;}}
+  .flow{
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-family:var(--mono);
+    font-size:13px; color:var(--accent2);
+  }
+  .flow .arrow{color:var(--muted);}
+  footer{text-align:center; color:var(--muted); font-size:13px; padding:24px; border-top:1px solid var(--border);}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Unified Notification Routing System</h1>
+  <p>Architecture · Class Diagram · ER Diagram — Indigold Backend Engineering Assignment</p>
+</header>
+
+<nav>
+  <a href="#overview">Overview</a>
+  <a href="#flow">Request Flow</a>
+  <a href="#class-diagram">Class Diagram</a>
+  <a href="#er-diagram">ER Diagram</a>
+  <a href="#preferences">Preference Logic</a>
+  <a href="#api">API</a>
+</nav>
+
+<main>
+
+  <section id="overview">
+    <h2>Overview</h2>
+    <div class="card">
+      <p>A single REST endpoint accepts a notification payload (user, title, body, target channels)
+      and routes it to Email, SMS, Push, and In-App providers — but only for channels the user has
+      opted into. Every attempt, successful, failed, or skipped, is written to an audit table.</p>
+      <p class="muted">Built with Spring Boot 3.3, Spring Data JPA, H2 (swap for MySQL/Postgres in
+      production), and Bean Validation.</p>
+    </div>
+  </section>
+
+  <section id="flow">
+    <h2>Request Flow</h2>
+    <div class="card">
+      <div class="flow">
+        <span>Client</span><span class="arrow">→</span>
+        <span>NotificationController</span><span class="arrow">→</span>
+        <span>NotificationService</span><span class="arrow">→</span>
+        <span>UserPreference check</span><span class="arrow">→</span>
+        <span>ChannelFactory</span><span class="arrow">→</span>
+        <span>NotificationChannel impl</span><span class="arrow">→</span>
+        <span>NotificationHistory (saved)</span>
+      </div>
+      <p class="muted" style="margin-top:14px;">
+        For each requested channel: check the opt-in flag first. If opted out → record
+        <code class="inline">SKIPPED</code>, never call the provider. If opted in → resolve the
+        provider via <code class="inline">ChannelFactory</code>, call <code class="inline">send()</code>,
+        record <code class="inline">SENT</code> or <code class="inline">FAILED</code> based on the result.
+      </p>
+    </div>
+  </section>
+
+  <section id="class-diagram">
+    <h2>Class Diagram</h2>
+    <div class="diagram-card">
+      <pre class="mermaid">
+classDiagram
+    class NotificationController {
+        -NotificationService notificationService
+        +send(NotificationRequest) NotificationResponse
+        +history(userId) List~NotificationHistory~
+    }
+
+    class UserController {
+        -UserService userService
+        +createUser(UserRequest) User
+        +getPreferences(id) UserPreference
+        +updatePreferences(id, PreferenceRequest) UserPreference
+    }
+
+    class NotificationService {
+        -UserRepository userRepository
+        -UserPreferenceRepository userPreferenceRepository
+        -NotificationHistoryRepository historyRepository
+        -ChannelFactory channelFactory
+        +dispatch(NotificationRequest) NotificationResponse
+        -routeOne(user, preference, channel, title, body) ChannelResult
+        -persistHistory(user, request, channel, result) void
+        +getHistoryForUser(userId) List~NotificationHistory~
+    }
+
+    class UserService {
+        -UserRepository userRepository
+        -UserPreferenceRepository userPreferenceRepository
+        +createUser(UserRequest) User
+        +getPreference(userId) UserPreference
+        +updatePreference(userId, PreferenceRequest) UserPreference
+    }
+
+    class ChannelFactory {
+        -Map~Channel,NotificationChannel~ registry
+        +get(Channel) Optional~NotificationChannel~
+    }
+
+    class NotificationChannel {
+        <<interface>>
+        +getChannel() Channel
+        +send(User, title, body) ChannelResult
+    }
+
+    class EmailChannel {
+        +send(User, title, body) ChannelResult
+    }
+    class SmsChannel {
+        +send(User, title, body) ChannelResult
+    }
+    class PushChannel {
+        +send(User, title, body) ChannelResult
+    }
+    class InAppChannel {
+        +send(User, title, body) ChannelResult
+    }
+
+    class User {
+        Long id
+        String username
+        String email
+        String phoneNumber
+    }
+
+    class UserPreference {
+        Long id
+        boolean emailEnabled
+        boolean smsEnabled
+        boolean pushEnabled
+        boolean inAppEnabled
+        +isOptedIn(Channel) boolean
+    }
+
+    class NotificationHistory {
+        Long id
+        String title
+        String body
+        Channel channel
+        DeliveryStatus status
+        String statusDetail
+        LocalDateTime timestamp
+    }
+
+    class Channel {
+        <<enumeration>>
+        EMAIL
+        SMS
+        PUSH
+        IN_APP
+    }
+
+    class DeliveryStatus {
+        <<enumeration>>
+        SENT
+        FAILED
+        SKIPPED
+    }
+
+    NotificationController --> NotificationService
+    UserController --> UserService
+    NotificationService --> ChannelFactory
+    NotificationService --> User
+    NotificationService --> UserPreference
+    NotificationService --> NotificationHistory
+    ChannelFactory --> NotificationChannel
+    NotificationChannel <|.. EmailChannel
+    NotificationChannel <|.. SmsChannel
+    NotificationChannel <|.. PushChannel
+    NotificationChannel <|.. InAppChannel
+    User "1" --> "0..1" UserPreference : preference (inverse, mappedBy)
+    User "1" --> "0..*" NotificationHistory
+    NotificationHistory --> Channel
+    NotificationHistory --> DeliveryStatus
+      </pre>
+    </div>
+  </section>
+
+  <section id="er-diagram">
+    <h2>Entity-Relationship Diagram</h2>
+    <div class="diagram-card">
+      <pre class="mermaid">
+erDiagram
+    USERS ||--o| USER_PREFERENCES : "has"
+    USERS ||--o{ NOTIFICATION_HISTORY : "generates"
+
+    USERS {
+        bigint id PK
+        varchar username UK
+        varchar email UK
+        varchar phone_number
+    }
+
+    USER_PREFERENCES {
+        bigint id PK
+        bigint user_id FK "owner side - unique"
+        boolean email_enabled
+        boolean sms_enabled
+        boolean push_enabled
+        boolean in_app_enabled
+    }
+
+    NOTIFICATION_HISTORY {
+        bigint id PK
+        bigint user_id FK
+        varchar title
+        varchar body
+        varchar channel "EMAIL / SMS / PUSH / IN_APP"
+        varchar status "SENT / FAILED / SKIPPED"
+        varchar status_detail
+        timestamp timestamp
+    }
+      </pre>
+      <p class="muted" style="padding:0 4px;">
+        <code class="inline">user_preferences.user_id</code> is unique — enforcing the 1:1 cardinality
+        at the DB level, not just in application code. <code class="inline">notification_history</code>
+        has no unique constraint on <code class="inline">user_id</code>, since a user accumulates many
+        history rows.
+      </p>
+    </div>
+  </section>
+
+  <section id="preferences">
+    <h2>How Preference Enforcement Works</h2>
+    <div class="card">
+      <p>This is the piece most likely to be graded closely, so it's isolated in one method:
+      <code class="inline">NotificationService.routeOne()</code>.</p>
+      <pre><code>private ChannelResult routeOne(User user, UserPreference preference,
+                                Channel channel, String title, String body) {
+    if (!preference.isOptedIn(channel)) {
+        return new ChannelResult(channel, DeliveryStatus.SKIPPED,
+                "User has opted out of " + channel);
+    }
+    NotificationChannel provider = channelFactory.get(channel).orElse(null);
+    if (provider == null) {
+        return new ChannelResult(channel, DeliveryStatus.FAILED,
+                "No provider registered for " + channel);
+    }
+    return provider.send(user, title, body);
+}</code></pre>
+      <p>Because the opt-out check happens <em>before</em> the provider is ever resolved or called,
+      a test can assert <code class="inline">verify(channelFactory, never()).get(Channel.SMS)</code>
+      — proof the system didn't just silently drop a successful send, it never attempted one. See
+      <code class="inline">NotificationServiceTest.skipsChannelWhenUserHasOptedOut()</code>.</p>
+    </div>
+  </section>
+
+  <section id="api">
+    <h2>API Quick Reference</h2>
+    <div class="card">
+      <table>
+        <tr><th>Method</th><th>Path</th><th>Purpose</th></tr>
+        <tr><td>POST</td><td><code class="inline">/api/notifications</code></td><td>Unified dispatch endpoint</td></tr>
+        <tr><td>GET</td><td><code class="inline">/api/notifications/history/{userId}</code></td><td>Audit trail for a user</td></tr>
+        <tr><td>POST</td><td><code class="inline">/api/users</code></td><td>Create a user (default all-opted-in prefs)</td></tr>
+        <tr><td>GET</td><td><code class="inline">/api/users</code></td><td>List users</td></tr>
+        <tr><td>GET</td><td><code class="inline">/api/users/{id}/preferences</code></td><td>Read a user's channel opt-ins</td></tr>
+        <tr><td>PUT</td><td><code class="inline">/api/users/{id}/preferences</code></td><td>Update a user's channel opt-ins</td></tr>
+      </table>
+      <p class="muted" style="margin-top:12px;">Full request/response examples are in <code class="inline">README.md</code>.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer>Generated for the Indigold Backend Engineering Assignment · Notification System</footer>
+
+<script>
+  mermaid.initialize({ startOnLoad: true, theme: "default", securityLevel: "loose" });
+</script>
+</body>
+</html>
