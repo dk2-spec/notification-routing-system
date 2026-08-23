@@ -6,5 +6,6 @@ package com.indigold.notification.entity;
 public enum DeliveryStatus {
     SENT,       // successfully dispatched
     FAILED,     // dispatch was attempted but the provider/mock reported failure
-    SKIPPED     // not dispatched because the user opted out of this channel
+    SKIPPED,
+    QUEUED// not dispatched because the user opted out of this channel
 }
