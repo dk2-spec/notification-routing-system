@@ -11,7 +11,7 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.indigold</groupId>
+    <groupId>com.durgesh</groupId>
     <artifactId>notification-system</artifactId>
     <version>1.0.0</version>
     <name>notification-system</name>

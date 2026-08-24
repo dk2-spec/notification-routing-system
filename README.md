@@ -1,6 +1,6 @@
 # Unified Notification Routing System
 
-Indigold Backend Engineering Assignment — Spring Boot backend that receives a single notification
+A Spring Boot backend that receives a single notification
 payload and routes it to Email, SMS, Push, and In-App channels, respecting each user's opt-in
 preferences and logging every dispatch attempt for auditing.
 
@@ -8,6 +8,9 @@ preferences and logging every dispatch attempt for auditing.
 - Java 17, Spring Boot 3.3 (Web, Data JPA, Validation)
 - H2 in-memory database (swap the datasource properties for MySQL/Postgres in production)
 - Lombok
+- Apache Kafka (async email event processing)
+- SendGrid (real email delivery)
+- Spring WebSocket / STOMP (real-time client updates)
 - JUnit 5 + Mockito + AssertJ for unit tests
 
 ## Architecture
@@ -33,6 +36,27 @@ is distinguishable from an actual delivery error in the audit log.
 
 **Every attempt is audited**, whether it was sent, failed, or skipped. One API call requesting 3
 channels produces 3 rows in `notification_history`.
+
+## Real-Time Email Delivery (Kafka + SendGrid + WebSocket)
+
+EMAIL notifications are dispatched asynchronously rather than synchronously:
+
+1. `POST /api/notifications` accepts the request, saves a `QUEUED` history row, and
+   publishes an event to a Kafka topic (`email-notifications`) — the API responds
+   immediately without waiting for the actual email to send.
+2. A Kafka consumer (`EmailEventListener`) picks up the event, calls the real
+   SendGrid API to send the email, and updates the history row to `SENT` or `FAILED`.
+3. The final outcome is pushed live to any subscribed client over WebSocket
+   (`/topic/notifications/{userId}`), so a client can see the real result without polling.
+
+All other channels (SMS, Push, In-App) remain fully synchronous, since they don't
+depend on a slow external network call the way email delivery does.
+
+### Additional setup for this feature
+- **Docker** (for local Kafka + Zookeeper): `docker compose up -d`
+- **SendGrid account** with a verified sender and API key, set as an environment
+  variable: `SENDGRID_API_KEY`
+- See `docker-compose.yml` for the Kafka/Zookeeper configuration
 
 ## Data Model
 
@@ -312,7 +336,7 @@ users, and unexpected errors are all caught centrally in `GlobalExceptionHandler
 
 ## Project Structure
 ```
-src/main/java/com/indigold/notification/
+src/main/java/com/durgesh/notification/
 ├── controller/     REST endpoints
 ├── dto/             Request/response payloads + validation
 ├── entity/          JPA entities (User, UserPreference, NotificationHistory, enums)

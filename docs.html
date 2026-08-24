@@ -81,6 +81,7 @@
   <a href="#er-diagram">ER Diagram</a>
   <a href="#preferences">Preference Logic</a>
   <a href="#api">API</a>
+  <a href="#realtime">Async Email</a>
 </nav>
 
 <main>
@@ -323,9 +324,30 @@ erDiagram
     </div>
   </section>
 
+
+    <section id="realtime">
+        <h2>Async Email Delivery & Real-Time Updates</h2>
+        <div class="card">
+            <p>EMAIL is the one channel dispatched asynchronously. The API accepts the
+                request and immediately returns <code class="inline">QUEUED</code> — the
+                actual send happens moments later, off the request thread, via Kafka.</p>
+            <div class="flow">
+                <span>API</span><span class="arrow">→</span>
+                <span>Kafka topic</span><span class="arrow">→</span>
+                <span>Consumer</span><span class="arrow">→</span>
+                <span>SendGrid API</span><span class="arrow">→</span>
+                <span>DB update + WebSocket push</span>
+            </div>
+            <p class="muted" style="margin-top:14px;">
+                Any client subscribed to <code class="inline">/topic/notifications/{userId}</code>
+                receives the final <code class="inline">SENT</code>/<code class="inline">FAILED</code>
+                result the instant it's known — no polling required.
+            </p>
+        </div>
+    </section>
 </main>
 
-<footer>Generated for the Indigold Backend Engineering Assignment · Notification System</footer>
+<footer>Notification System — Architecture Documentation</footer>
 
 <script>
   mermaid.initialize({ startOnLoad: true, theme: "default", securityLevel: "loose" });
